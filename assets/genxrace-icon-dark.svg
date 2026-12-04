@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>GenXRace</title>
+  <g transform="translate(-8 10)">
+  <defs><clipPath id="cd"><path clip-rule="evenodd" d="M56 184 C40 130 62 62 132 52 C182 45 216 72 226 112 L230 150 C232 168 226 182 210 186 L72 192 C62 192 57 189 56 184 Z M136 100 C164 92 200 94 226 108 L228 140 C204 146 168 146 146 142 C130 139 126 106 136 100 Z"/></clipPath><path id="sd0" d="M77 120 a18 18 0 1 1 36 0 a18 18 0 1 1 -36 0"/></defs>
+  <g clip-path="url(#cd)" font-family="Consolas, Roboto Mono, monospace" font-weight="700" font-size="11" fill="#FFFFFF" letter-spacing="0">
+      <text><textPath href="#sd0" textLength="113.1" lengthAdjust="spacing">0101100001011000</textPath></text>
+  </g>
+  <g fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M56 184 C40 130 62 62 132 52 C182 45 216 72 226 112 L230 150 C232 168 226 182 210 186 L72 192 C62 192 57 189 56 184 Z" stroke-width="8"/>
+    <path d="M136 100 C164 92 200 94 226 108 L228 140 C204 146 168 146 146 142 C130 139 126 106 136 100 Z" stroke-width="7"/>
+  </g>
+  </g>
+</svg>
