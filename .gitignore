@@ -1,0 +1,10 @@
+# Build output (pause OneDrive sync while building, see README)
+build/
+
+# Downloaded by scripts/fetch-deps.ps1
+third_party/
+models/
+
+# Written by assets/make-icons.js for checking the icon in a browser
+assets/preview.html
+assets/check.html
