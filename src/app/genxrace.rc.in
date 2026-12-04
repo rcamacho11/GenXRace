@@ -1,0 +1,2 @@
+// App icon for the exe, the taskbar and the window. Rendered by assets/make-ico.ps1.
+IDI_ICON1 ICON "@CMAKE_CURRENT_SOURCE_DIR@/assets/genxrace.ico"
