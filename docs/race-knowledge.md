@@ -33,6 +33,21 @@ Every corner has the same four phases. Time is mostly lost in the first two and 
 - **Roll on as the steering unwinds.** Throttle and steering trade off: more of one, less of the other.
 - **Wheelspin or traction control working** means too much too soon. **Data:** `wheelspin`, rear wheel slip.
 
+### Gear selection
+
+The gear at the apex sets how the car leaves the corner. Gears are counted the way the driver counts them: 1 is first, 0 is neutral, -1 is reverse (AC's own count starts at 0 for reverse and is shifted by one when read).
+
+- **The apex gear is the one that matters.** It is the gear at the slowest point of the corner, and the one the driver accelerates out in. Compare it with the reference lap corner by corner; the fastest lap usually shows the right gear. **Data:** `LapSamples::Gear` at the minimum speed point, against the best lap's apex gear.
+- **Too high a gear** (one downshift too few): the engine is below its power band at the apex, throttle response is lazy and the exit is slow even with full throttle early. It shows as low RPM at the apex and a slow climb in speed after it. Fix: one more downshift before turn-in. **Data:** rpm at the apex against the car's max rpm (`maxRpm` from AC's static info).
+- **Too low a gear** (one downshift too many): high RPM, a snappy torque delivery, wheelspin or TC working on exit, and an upshift soon after the apex, often near or on the limiter. Fix: one less downshift, which also calms the rear. **Data:** rpm on the limiter under power after the apex, `wheelspin`.
+- **A slow apex in a different gear is the gear's fault first.** If the minimum speed is down and the apex gear differs from the reference, fix the gear before chasing the speed.
+- **Downshift during the straight-line part of braking.** Each downshift moves weight and, without auto-blip or with a big rpm jump, can lock or step out the rear. Finish downshifting before turn-in; avoid changing gear on a kerb or at a big steering angle. **General.**
+- **Do not downshift too early.** Dropping a gear at too high a speed over-revs the engine and pushes engine braking onto the rear axle, which is entry oversteer (see the balance table). **General.**
+- **Short-shifting** (upshifting before the limiter) gives up some acceleration for traction. It is a tool for a rear-drive car spinning its wheels on exit, a wet or cold track, or saving fuel; it is not the default. **General.**
+- **Stay off the limiter.** Holding the limiter on a straight is lost acceleration; upshift just before it. **Data:** rpm against `maxRpm`.
+- **H-pattern and vintage cars** have slower shifts and no auto-blip: fewer, earlier and smoother downshifts, with heel-and-toe if the driver can. **General.**
+- **Thresholds are starting points.** GenXRace calls lugging under 45 percent of max rpm at the apex and the limiter at 97 percent for 15 m after it, only when there is no best lap to compare. Cars with a narrow power band may need other shares (see [bugs.md](bugs.md)). Without a max rpm from AC there are no rpm gear calls.
+
 ### Balance by phase
 
 Weight transfer drives balance: where the weight is, the grip is. Braking moves it forward, throttle moves it back.
@@ -159,7 +174,7 @@ How to say it: corner name first, then one action, then the number. "Bus Stop, b
 
 Plan step 7 takes these from this file, short enough to sit in the system prompt:
 - Priorities and one-change-at-a-time (sections 1 and 4).
-- Braking, corner and exit rules, and the balance table (section 1).
+- Braking, corner, exit and gear rules, and the balance table (section 1).
 - Tyre and fuel rules, with the windows marked as starting points (sections 2 and 3).
 - Class notes (section 6).
 - The on-track priority list, timing and wording (section 7).
@@ -189,6 +204,9 @@ Read for this file:
 - [Fanatec, using telemetry](https://www.fanatec.com/us/en/explorer/games/gaming-tips/how-game-telemetry-improves-your-sim-racing-skills/)
 - [Driver61, understeer](https://driver61.com/uni/understeer/) and [oversteer](https://driver61.com/uni/oversteer/)
 - [RACER, oversteer and understeer](https://racer.com/racerpedia/racing-101/what-are-oversteer-and-understeer)
+- [Fanatec, gear and RPM telemetry](https://www.fanatec.com/us/en/explorer/games/gaming-tips/gear-and-rpm-graph-telemetry-can-boost-sim-racing-performance/)
+- [Track Titan, accelerating: find the gear](https://www.tracktitan.io/study-plans/f9c97452-3747-4fe0-ad7f-9be2a161ae17-accelerating-find-the-gear)
+- [Blayze, how to determine what gear to use](https://blayze.io/blog/car-racing/how-to-determine-what-gear-to-use)
 - [Coach Dave Academy, racecraft](https://coachdaveacademy.com/tutorials/racecraft-how-to-get-better-in-sim-racing/)
 - [Fanatec, defending a position](https://www.fanatec.com/us/en/explorer/games/gaming-tips/how-to-defend-position-in-sim-racing/)
 - [SimRacingCockpit, how to overtake](https://simracingcockpit.gg/how-to-overtake-and-how-not-to/)
