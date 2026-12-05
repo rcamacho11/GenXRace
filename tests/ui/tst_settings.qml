@@ -62,6 +62,52 @@ TestCase {
         tryCompare(App.settings, "verbosity", "normal")
     }
 
+    // The HUD card (issue #13): every control writes its setting. The card sits below the fold,
+    // so the controls are driven through their own signals.
+    function test_hudCardSavesEachChoice() {
+        const card = item("hudCard")
+        compare(App.settings.hudOn, false, "off until it is switched on")
+        verify(!item("hudLayoutPicker").enabled, "choices wait for Show HUD")
+
+        const show = item("hudSwitch")
+        show.toggle()
+        show.toggled()
+        tryCompare(App.settings, "hudOn", true)
+        verify(item("hudLayoutPicker").enabled)
+        verify(item("hudLoader").active, "the HUD window is made")
+        // No AC session in the test profile: nothing is drawn over the desktop.
+        verify(!item("hudLoader").item.visible)
+
+        item("hudLayoutPicker").activated(1)
+        tryCompare(App.settings, "hudLayout", "side")
+        compare(item("hudLayoutPicker").currentIndex, 1)
+        item("hudPositionPicker").activated(3)
+        tryCompare(App.settings, "hudPosition", "bottomCentre")
+        compare(item("hudPositionPicker").currentIndex, 3)
+        for (const key of ["Captions", "Telemetry", "Corner"]) {
+            const sw = item("hud" + key + "Switch")
+            verify(sw.checked, key + " is on by default")
+            sw.toggle()
+            sw.toggled()
+            tryCompare(App.settings, "hud" + key, false)
+            sw.toggle()
+            sw.toggled()
+            tryCompare(App.settings, "hud" + key, true)
+        }
+
+        const flick = item("settingsScroll").contentItem
+        flick.contentY = Math.max(0, card.mapToItem(flick.contentItem, 0, 0).y - 24)
+        // The switches animate to their new state.
+        wait(600)
+        grabImage(app.contentItem).save(shotDir + "/settings-hud.png")
+        flick.contentY = 0
+        App.setSetting("hudLayout", "stacked")
+        App.setSetting("hudPosition", "topLeft")
+        App.setSetting("hudOn", false)
+        tryCompare(App.settings, "hudOn", false)
+        verify(!item("hudLoader").active)
+    }
+
     function test_themeSwitchesAtOnce() {
         mouseClick(item("themeDark"))
         tryCompare(Theme, "dark", true)
