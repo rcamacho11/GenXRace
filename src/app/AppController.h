@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/DataPaths.h"
+#include "app/HudState.h"
 #include "coach/CoachEngine.h"
 #include "coach/CornerMap.h"
 #include "coach/RacingLine.h"
@@ -15,6 +16,7 @@
 #include <QPointer>
 #include <QSettings>
 #include <QThread>
+#include <QTimer>
 #include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
@@ -58,6 +60,9 @@ class AppController : public QObject
     Q_PROPERTY(QVariantList feed READ feed NOTIFY feedChanged)
     Q_PROPERTY(bool listening READ listening NOTIFY listeningChanged)
     Q_PROPERTY(QString listenNote READ listenNote NOTIFY listeningChanged)
+    // The HUD window over AC (issue #13): next corner, traces, captions. Updated while the HUD is
+    // on, whether or not the main window is showing.
+    Q_PROPERTY(QVariantMap hud READ hud NOTIFY hudChanged)
 
     Q_PROPERTY(QVariantList sessions READ sessions NOTIFY sessionsChanged)
     Q_PROPERTY(QVariantList trackFilters READ trackFilters NOTIFY sessionsChanged)
@@ -112,6 +117,7 @@ public:
     QVariantList feed() const { return m_feed; }
     bool listening() const { return m_listening; }
     QString listenNote() const { return m_listenNote; }
+    QVariantMap hud() const { return m_hudMap; }
 
     QVariantList sessions() const { return m_sessions; }
     QVariantList trackFilters() const { return m_trackFilters; }
@@ -167,6 +173,7 @@ public:
 signals:
     void liveChanged();
     void feedChanged();
+    void hudChanged();
     void listeningChanged();
     void engineerOnChanged();
     void engineerChanged();
@@ -224,6 +231,9 @@ private:
     void onPttReleased();
     void onTranscribed(const QString &text);
     void updateLiveTiles();
+    void updateHud();
+    void onSpeakNow(qint64 id, const QString &text);
+    void onHudTick();
     QJsonObject contextMessage() const;
     QJsonObject tyreJson() const;
 
@@ -283,6 +293,15 @@ private:
     QList<QVariantMap> m_pendingCalls; // coach calls not yet written with their lap
     QHash<qint64, QVariantMap> m_spoken; // speech id -> call
     QString m_lastCallText;
+
+    // HUD
+    HudState m_hud;
+    QVariantMap m_hudMap;
+    bool m_hudOn = false;
+    QTimer m_hudTimer; // lets timed captions go
+    QVariantList m_hudBest[3]; // speed, throttle, brake, as QML takes them; rebuilt when the best lap changes
+    QVariantList m_hudMarks;   // corner starts, lap position 0 to 1
+    void setHudBest(const LapSamples &samples);
 
     QVariantList m_sessions;
     QVariantList m_trackFilters;

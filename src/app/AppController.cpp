@@ -280,6 +280,10 @@ AppController::AppController(const Options &options, QObject *parent)
         openDatabase();
     }
     m_engineerOn = m_settings ? m_settings->value(QStringLiteral("engineer/on"), true).toBool() : true;
+    m_hud.setEngineerOn(m_engineerOn);
+    m_hudOn = m_settings && m_settings->value(QStringLiteral("hud/on"), false).toBool();
+    m_hudTimer.setSingleShot(true);
+    connect(&m_hudTimer, &QTimer::timeout, this, &AppController::onHudTick);
     if (m_options.applyTheme)
         applyTheme();
     refreshAcInstall();
@@ -290,6 +294,7 @@ AppController::AppController(const Options &options, QObject *parent)
     else
         loadReview(0);
     updateLiveTiles();
+    updateHud();
     startServices();
 }
 
@@ -365,6 +370,7 @@ void AppController::startServices()
         connect(analysis, &AnalysisWorker::callMade, this, &AppController::onCallMade);
         connect(analysis, &AnalysisWorker::lapAnalyzed, this, &AppController::onLapAnalyzed);
         connect(analysis, &AnalysisWorker::itemDone, this, &AppController::onItemDone);
+        connect(analysis, &AnalysisWorker::speakNow, this, &AppController::onSpeakNow);
         m_analysis = analysis;
 
         // Lower priority for the polling thread too: AC wins any contention.
@@ -578,6 +584,7 @@ void AppController::setEngineerOn(bool on)
     m_engineerOn = on;
     if (m_settings)
         m_settings->setValue(QStringLiteral("engineer/on"), on);
+    m_hud.setEngineerOn(on);
     if (m_engineer)
         m_engineer->setEnabled(on);
     if (m_input)
@@ -595,6 +602,7 @@ void AppController::setEngineerOn(bool on)
     emit engineerOnChanged();
     emit engineerChanged();
     updateLiveTiles();
+    updateHud();
 }
 
 void AppController::restartEngineer()
@@ -641,7 +649,13 @@ QVariantMap AppController::settings() const
             {QStringLiteral("voiceName"), voiceName},
             {QStringLiteral("volume"), get("voice/volume", 0.85).toDouble()},
             {QStringLiteral("rate"), get("voice/rate", 1.0).toDouble()},
-            {QStringLiteral("theme"), get("ui/theme", QStringLiteral("light"))}};
+            {QStringLiteral("theme"), get("ui/theme", QStringLiteral("light"))},
+            {QStringLiteral("hudOn"), get("hud/on", false).toBool()},
+            {QStringLiteral("hudLayout"), get("hud/layout", QStringLiteral("stacked"))},
+            {QStringLiteral("hudPosition"), get("hud/position", QStringLiteral("topLeft"))},
+            {QStringLiteral("hudCaptions"), get("hud/captions", true).toBool()},
+            {QStringLiteral("hudTelemetry"), get("hud/telemetry", true).toBool()},
+            {QStringLiteral("hudCorner"), get("hud/corner", true).toBool()}};
 }
 
 QVariantList AppController::voices() const
@@ -666,6 +680,12 @@ void AppController::setSetting(const QString &key, const QVariant &value)
         {QStringLiteral("volume"), QStringLiteral("voice/volume")},
         {QStringLiteral("rate"), QStringLiteral("voice/rate")},
         {QStringLiteral("theme"), QStringLiteral("ui/theme")},
+        {QStringLiteral("hudOn"), QStringLiteral("hud/on")},
+        {QStringLiteral("hudLayout"), QStringLiteral("hud/layout")},
+        {QStringLiteral("hudPosition"), QStringLiteral("hud/position")},
+        {QStringLiteral("hudCaptions"), QStringLiteral("hud/captions")},
+        {QStringLiteral("hudTelemetry"), QStringLiteral("hud/telemetry")},
+        {QStringLiteral("hudCorner"), QStringLiteral("hud/corner")},
     };
     const QString iniKey = keys.value(key);
     if (iniKey.isEmpty())
@@ -677,8 +697,11 @@ void AppController::setSetting(const QString &key, const QVariant &value)
         emit toAnalysisVerbosity(value.toString());
     else if (key == QLatin1String("calls"))
         emit toAnalysisCallsOn(value.toBool());
+    else if (key == QLatin1String("hudOn"))
+        m_hudOn = value.toBool();
     emit settingsChanged();
     updateLiveTiles();
+    updateHud();
 }
 
 void AppController::previewVoice()
@@ -1523,6 +1546,96 @@ void AppController::addFeed(const QString &source, const QString &kind, const QS
     emit feedChanged();
 }
 
+// ---------------------------------------------------------------------------
+// HUD
+// ---------------------------------------------------------------------------
+
+void AppController::onSpeakNow(qint64 id, const QString &text)
+{
+    m_hud.speakStarted(id, text);
+    updateHud();
+}
+
+void AppController::onHudTick()
+{
+    if (m_hud.tick(QDateTime::currentMSecsSinceEpoch()))
+        updateHud();
+    else if (m_hud.nextDeadline() > 0)
+        m_hudTimer.start(int(std::max<qint64>(50, m_hud.nextDeadline() - QDateTime::currentMSecsSinceEpoch())));
+}
+
+void AppController::setHudBest(const LapSamples &samples)
+{
+    m_hud.setBest(samples);
+    const QVector<float> *channels[3] = {&m_hud.bestSpeed(), &m_hud.bestThrottle(), &m_hud.bestBrake()};
+    for (int c = 0; c < 3; ++c) {
+        m_hudBest[c].clear();
+        m_hudBest[c].reserve(channels[c]->size());
+        for (float v : *channels[c])
+            m_hudBest[c].append(double(v));
+    }
+}
+
+void AppController::updateHud()
+{
+    // Timed captions: wake when the next one is due.
+    m_hud.tick(QDateTime::currentMSecsSinceEpoch());
+    if (const qint64 due = m_hud.nextDeadline(); due > 0)
+        m_hudTimer.start(int(std::max<qint64>(50, due - QDateTime::currentMSecsSinceEpoch())));
+    else
+        m_hudTimer.stop();
+
+    QVariantMap h;
+    // As the Live tiles decide it: a session is being recorded, or AC is past its menu with a car.
+    const bool inSession = m_sessionId.has_value()
+        || (m_acState != QLatin1String("waiting") && m_acState != QLatin1String("menu") && !m_car.carId.isEmpty());
+    h.insert(QStringLiteral("hasSession"), inSession);
+
+    // Next corner, named as in sections.ini, and the last call made for it this session.
+    const int next = m_hud.nextCorner(double(m_frame.normPos) * m_hud.lengthM());
+    if (next >= 0) {
+        const HudState::Corner &c = m_hud.corners().at(next);
+        h.insert(QStringLiteral("corner"), c.name);
+        h.insert(QStringLiteral("lastCall"), m_hud.lastCall(c.cornerNo));
+    } else {
+        h.insert(QStringLiteral("corner"), QString());
+        h.insert(QStringLiteral("lastCall"), QString());
+    }
+
+    // Traces: this lap so far against the best lap, as the Review page draws them.
+    auto list = [](const QVector<float> &v) {
+        QVariantList out;
+        out.reserve(v.size());
+        for (float x : v)
+            out.append(double(x));
+        return out;
+    };
+    h.insert(QStringLiteral("points"), HudState::kPoints);
+    h.insert(QStringLiteral("lapSpeed"), list(m_hud.lapSpeed()));
+    h.insert(QStringLiteral("lapThrottle"), list(m_hud.lapThrottle()));
+    h.insert(QStringLiteral("lapBrake"), list(m_hud.lapBrake()));
+    h.insert(QStringLiteral("bestSpeed"), m_hudBest[0]);
+    h.insert(QStringLiteral("bestThrottle"), m_hudBest[1]);
+    h.insert(QStringLiteral("bestBrake"), m_hudBest[2]);
+    h.insert(QStringLiteral("marks"), m_hudMarks);
+    float top = 0;
+    for (const QVector<float> *v : {&m_hud.bestSpeed(), &m_hud.lapSpeed()}) {
+        for (float x : *v)
+            top = std::max(top, x);
+    }
+    h.insert(QStringLiteral("speedMax"), top > 0 ? std::ceil(top / 50.0) * 50.0 : 300.0);
+    h.insert(QStringLiteral("speed"), int(std::lround(m_frame.speedKmh)));
+    h.insert(QStringLiteral("throttle"), int(std::lround(m_frame.throttle * 100)));
+    h.insert(QStringLiteral("brake"), int(std::lround(m_frame.brake * 100)));
+
+    // Captions: empty while the race engineer is off.
+    h.insert(QStringLiteral("engineer"), m_hud.engineerLine());
+    h.insert(QStringLiteral("driver"), m_hud.driverLine());
+
+    m_hudMap = h;
+    emit hudChanged();
+}
+
 void AppController::onAcRunning(bool running)
 {
     if (!running) {
@@ -1624,6 +1737,24 @@ void AppController::onSessionStarted(const StaticInfo &info, const TelemetryFram
         exits.append(m_cornerMap.corners().at(i).coached ? sizing.window(i, count).second * double(LapSamples::kStepM) + 5 : 1e12);
     emit toTelemetryCornerExits(exits);
 
+    // HUD: coached corners in lap order, the best lap's traces, and a clean lap.
+    {
+        const double lengthM = m_cornerMap.trackLengthM() > 0 ? m_cornerMap.trackLengthM() : double(info.trackLengthM);
+        QList<HudState::Corner> hudCorners;
+        m_hudMarks.clear();
+        for (const CoachCorner &c : m_cornerMap.corners()) {
+            if (!c.coached)
+                continue;
+            hudCorners.append({c.cornerNo, c.name, c.startM});
+            if (lengthM > 0)
+                m_hudMarks.append(c.startM / lengthM);
+        }
+        m_hud.setCorners(hudCorners, lengthM);
+        m_hud.clearCalls();
+        m_hud.startLap();
+        setHudBest(pbSamples);
+    }
+
     // Claude gets the context with the first message of the session.
     if (m_engineer)
         m_engineer->setContext(contextMessage());
@@ -1705,9 +1836,11 @@ void AppController::onSessionEnded(const TelemetryFrame &frame)
             openReview(ended);
     }
     m_sessionId.reset();
+    m_hud.startLap();
     emit toAnalysisClear();
     emit toAnalysisCallsOn(settings().value(QStringLiteral("calls")).toBool());
     updateLiveTiles();
+    updateHud();
 }
 
 void AppController::onLiveState(const LiveState &state)
@@ -1715,6 +1848,11 @@ void AppController::onLiveState(const LiveState &state)
     m_acState = state.state;
     m_acStateText = state.stateLabel;
     m_frame = state.frame;
+    // A new lap starts a new HUD trace; the frame is then added to it.
+    if (state.lapNo != m_lapNo)
+        m_hud.startLap();
+    if (state.frame.status == 2)
+        m_hud.addFrame(state.frame.normPos, state.frame.speedKmh, state.frame.throttle, state.frame.brake);
     m_lapNo = state.lapNo;
     m_deltaMs = state.deltaMs;
     // Sector times of the lap being driven, as AC finishes them.
@@ -1727,6 +1865,9 @@ void AppController::onLiveState(const LiveState &state)
     }
     if (m_windowActive)
         updateLiveTiles();
+    // The HUD has its own path: it is on top of AC while the main window is minimised.
+    if (m_hudOn)
+        updateHud();
 }
 
 void AppController::updateLiveTiles()
@@ -1878,6 +2019,7 @@ void AppController::onCallMade(const QVariantMap &call)
     if (id > 0)
         m_spoken.insert(id, c);
     m_lastCallText = c.value(QStringLiteral("text")).toString();
+    m_hud.setLastCall(c.value(QStringLiteral("cornerNo")).toInt(), m_lastCallText);
     addFeed(QStringLiteral("coach"), QStringLiteral("call"),
             QStringLiteral("lap %1, lost %2 s").arg(c.value(QStringLiteral("lapNo")).toInt())
                 .arg(QString::number(c.value(QStringLiteral("lostMs")).toInt() / 1000.0, 'f', 2)),
@@ -1886,6 +2028,8 @@ void AppController::onCallMade(const QVariantMap &call)
 
 void AppController::onItemDone(qint64 id, bool spoken)
 {
+    m_hud.speakDone(id, spoken, QDateTime::currentMSecsSinceEpoch());
+    updateHud();
     const auto it = m_spoken.find(id);
     if (it == m_spoken.end())
         return;
@@ -1948,6 +2092,7 @@ void AppController::onLapAnalyzed(const LapRecord &input, const QVariantList &co
         if (!m_pb || lap.timeMs < m_pb->timeMs) {
             m_pbSessionLap = lap.lapNo;
             emit toTelemetryReference(lap.samples);
+            setHudBest(lap.samples);
         }
     }
     const std::optional<PersonalBest> previousPb = m_pb;
@@ -2058,6 +2203,8 @@ void AppController::onTranscribed(const QString &text)
     emit listeningChanged();
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     addFeed(QStringLiteral("driver"), QStringLiteral("question"), QString(), text, now);
+    m_hud.questionHeard(text, now);
+    updateHud();
     if (m_sessionId && m_store) {
         Call call;
         call.at = now;
