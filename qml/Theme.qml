@@ -52,6 +52,12 @@ QtObject {
     readonly property color scrim: palette.scrim                // behind dialogs, at scrimOpacity
     readonly property color surfaceRaised: palette.surfaceRaised // dialogs
 
+    // The HUD over AC (Hud.qml) is always dark, whatever the app's theme: the same dark tokens,
+    // read by name (Theme.hud.ink, Theme.hud.accentStrong, ...). Its panel fill is the dark
+    // surface at hudOpacity.
+    readonly property var hud: darkPalette
+    readonly property real hudOpacity: 0.72
+
     readonly property real scrimOpacity: 0.32
     readonly property real tintOpacity: 0.14   // StatusChip fill
 

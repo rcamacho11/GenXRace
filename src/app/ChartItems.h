@@ -75,6 +75,10 @@ class TraceChartItem : public QQuickItem
     Q_PROPERTY(QColor valueColor MEMBER m_valueColor NOTIFY changed)
     Q_PROPERTY(QColor gridColor MEMBER m_grid NOTIFY changed)
     Q_PROPERTY(double lineWidth MEMBER m_lineWidth NOTIFY changed)
+    // Points across the full width; 0 spreads each list over the whole width. The HUD sets it
+    // so this lap so far fills only the part of the lap driven.
+    Q_PROPERTY(int pointCount MEMBER m_pointCount NOTIFY changed)
+    Q_PROPERTY(bool referenceDashed MEMBER m_refDashed NOTIFY changed)
 
 public:
     explicit TraceChartItem(QQuickItem *parent = nullptr);
@@ -100,6 +104,8 @@ private:
     double m_min = 0;
     double m_max = 1;
     double m_lineWidth = 2;
+    int m_pointCount = 0;
+    bool m_refDashed = false;
     QColor m_refColor, m_valueColor, m_grid;
 };
 

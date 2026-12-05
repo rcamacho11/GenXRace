@@ -237,13 +237,32 @@ QSGNode *TraceChartItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     auto points = [&](const QVariantList &list) {
         std::vector<QPointF> pts;
         const int n = int(list.size());
+        const int span = std::max(m_pointCount > 1 ? m_pointCount : n, 2) - 1;
         pts.reserve(n);
         for (int i = 0; i < n; ++i)
-            pts.emplace_back(n > 1 ? double(w) * i / (n - 1) : 0.0,
+            pts.emplace_back(double(w) * std::min(i, span) / span,
                              std::clamp(yFor(list.at(i).toDouble()), 0.0, double(h)));
         return pts;
     };
-    ref.polyline(points(m_reference), float(m_lineWidth) * 0.75f);
+    if (m_refDashed) {
+        // Dashes of about 6 px with 4 px gaps, along x.
+        const std::vector<QPointF> all = points(m_reference);
+        std::vector<QPointF> dash;
+        for (const QPointF &p : all) {
+            const bool on = std::fmod(p.x(), 10.0) < 6.0;
+            if (on) {
+                dash.push_back(p);
+            } else if (!dash.empty()) {
+                dash.push_back(p);
+                ref.polyline(dash, float(m_lineWidth) * 0.75f);
+                dash.clear();
+            }
+        }
+        if (dash.size() > 1)
+            ref.polyline(dash, float(m_lineWidth) * 0.75f);
+    } else {
+        ref.polyline(points(m_reference), float(m_lineWidth) * 0.75f);
+    }
     val.polyline(points(m_values), float(m_lineWidth));
     QList<QSGNode *> nodes;
     if (!grid.empty())
