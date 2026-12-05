@@ -184,7 +184,7 @@ Only you can check: whether the voice sounds natural, whether the advice is righ
 ## 8. Out of scope
 
 - ACC, AC EVO and other sims
-- In-game overlay or AC Python app
+- In-game overlay or AC Python app (the HUD from issue #13 is a separate desktop window over AC, not drawn by AC; exclusive fullscreen is not supported)
 - Cloud speech services
 - Reference laps from other drivers, or any external setup or lap database
 - Changes to car setups or any AC files

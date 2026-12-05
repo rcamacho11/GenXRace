@@ -6,7 +6,8 @@ Qt Quick with Qt Quick Controls in the Material style, light theme. The QML laye
 
 ```
 qml/
-  Main.qml                 ApplicationWindow, NavRail + StackLayout of pages
+  Main.qml                 ApplicationWindow, NavRail + StackLayout of pages; a Loader for the HUD
+  Hud.qml                  the HUD over AC: its own see-through window, always on top
   Theme.qml                singleton: colour tokens, type scale, radii, spacing
   components/
     NavRail.qml            logo, Live, Review, Sessions, Settings
@@ -22,6 +23,9 @@ qml/
     TraceChart.qml         wraps the C++ TraceChartItem
     MaterialIcon.qml       Text with the Material Symbols Rounded font
     PageHeader.qml         page title and subtitle, chips or buttons on the right
+    HudNextCorner.qml      HUD: the corner ahead (sections.ini name) and its last call
+    HudTelemetry.qml       HUD: speed, throttle and brake traces, this lap against the best lap
+    HudCaptions.qml        HUD: the driver's question and what the engineer is saying
   pages/
     LivePage.qml  ReviewPage.qml  SessionsPage.qml  SettingsPage.qml
     BindButtonDialog.qml
@@ -36,10 +40,23 @@ Each Figma layer in the design is named after the QML component it becomes, so a
 | Live | Header chips and the Race engineer switch, session strip (car, track, weather, temps, grip, session time), four stat tiles (current lap and delta, last, best, theoretical best), sector bar, engineer feed, tyres, push-to-talk bar | `AppController.live` (10 Hz), `feedModel`, `tyreModel` |
 | Review | Best, theoretical best, average, consistency tiles; lap times chart; trace chart with Speed / Brake / Throttle segmented button; where the time went table; engineer debrief, whose Play aloud turns into Pause while it plays; Track map card (`TrackMap`, `TrackMapDetail`, `TrackMapItem`) between the charts and the bottom row, from `review.trackMap`, which also carries `reference` (the AI line), `marks` (off-line points) and per corner `line` (rows, close-up outline and reference); the AI line is read once per layout and kept (`debriefPlayback`: idle, playing, paused; `playDebrief`, `pauseDebrief`, `stopDebrief`); the page scrolls under its header | `reviewModel` for the selected session |
 | Sessions | List of saved sessions, filter by track | `sessionsModel` |
-| Settings | Push-to-talk binding, microphone, beep; voice, preview, volume, rate; engineer verbosity and toggles; AC folder; Claude Code status and Restart | `settings`, `engineer` |
+| Settings | Push-to-talk binding, microphone, beep; voice, preview, volume, rate; engineer verbosity and toggles; appearance; HUD (Show HUD, Layout, Position, Captions, Telemetry, Next corner); AC folder; Claude Code status and Restart | `settings`, `engineer` |
 | Bind button dialog | "Press the button you want for push-to-talk", detected device and button | `inputBinder.capture()` |
 
 The Live page has three states: normal, listening (push-to-talk held), and race engineer off (empty feed state, push-to-talk bar disabled).
+
+## HUD window
+
+`Hud.qml` is a second top-level `Window`, made by a `Loader` in `Main.qml` while `settings.hudOn` is true. It is not drawn inside AC: it is a desktop window over AC, so it works with AC in windowed or borderless mode, not in exclusive fullscreen.
+
+- Flags `Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus` and `transientParent: null`: clicks go through to AC, it never takes the focus, and it stays up while the main window is minimised.
+- Shown only while `hud.hasSession` is true and at least one panel is on. It hugs its panels, at `hudPosition` (Top left, Top centre, Top right, Bottom centre) on the primary display, 24 px in from the edge.
+- `hudLayout`: `stacked` is one column, `side` is one strip (Next corner, telemetry, captions).
+- Always the dark tokens (`Theme.hud`), panel fill the dark `surface` at `Theme.hudOpacity` (72%).
+- Telemetry reuses `TraceChartItem` with `pointCount` set to `hud.points`, so this lap so far fills only the part of the lap driven, and `referenceDashed` for the best lap.
+- Captions come and go as `AppController` decides (see [ai.md](ai.md) for speech); the panel fades out over 200 ms and then takes no space.
+
+Driven by `AppController.hud`: `hasSession`, `corner`, `lastCall`, `points`, `marks`, `lapSpeed`, `lapThrottle`, `lapBrake`, `bestSpeed`, `bestThrottle`, `bestBrake`, `speedMax`, `speed`, `throttle`, `brake`, `engineer`, `driver`. The plain C++ behind it is `src/app/HudState.h`.
 
 ## Theme
 
@@ -76,7 +93,8 @@ Qt 6.8.3 here has no Charts or Graphs module, so `LapChartItem` and `TraceChartI
 ## Update rates
 
 - Live values are pushed to QML at most 10 times per second, batched into one property change.
-- When the window is minimised or hidden, updates to QML stop entirely; the backend keeps recording.
+- When the window is minimised or hidden, updates to the main window stop entirely; the backend keeps recording.
+- The HUD has its own path: while it is on, `hud` is rebuilt on every 10 Hz live update whatever the main window is doing. The best lap's traces are rebuilt once per session or new best lap, not on each update.
 
 ## App icon
 
