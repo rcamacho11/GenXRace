@@ -181,10 +181,14 @@ qt_add_qml_module(genxrace_ui
         src/app/TrackMapData.cpp src/app/TrackMapData.h
     QML_FILES
         qml/Main.qml
+        qml/Hud.qml
         qml/Theme.qml
         qml/components/Card.qml
         qml/components/EngineerFeedItem.qml
         qml/components/EngineerSwitch.qml
+        qml/components/HudCaptions.qml
+        qml/components/HudNextCorner.qml
+        qml/components/HudTelemetry.qml
         qml/components/LapChart.qml
         qml/components/MaterialIcon.qml
         qml/components/NavRail.qml

@@ -39,6 +39,16 @@ ApplicationWindow {
         }
     }
 
+    // The HUD over AC: its own window, while it is switched on in Settings.
+    Loader {
+        id: hudLoader
+        objectName: "hudLoader"
+        active: App.settings.hudOn ?? false
+        sourceComponent: Component {
+            Hud {}
+        }
+    }
+
     RowLayout {
         anchors.fill: parent
         spacing: 0
