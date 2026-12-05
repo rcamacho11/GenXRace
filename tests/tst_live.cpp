@@ -5,6 +5,7 @@
 // devices stay off. Skipped when the real AC is running, since the page names would clash.
 
 #include "app/AppController.h"
+#include "app/HudState.h"
 #include "app/TrackMapData.h"
 #include "app/DataPaths.h"
 #include "content/FastLaneAi.h"
@@ -297,6 +298,114 @@ private slots:
         QCOMPARE(trackmap::positionAtTime(s, 99000), 1.0);
     }
 
+    // The HUD (issue #13): the corner ahead, by position on the lap.
+    void hudNextCorner()
+    {
+        HudState h;
+        QCOMPARE(h.nextCorner(100), -1); // no corners
+        h.setCorners({{3, QStringLiteral("Les Combes"), 2100}, {1, QStringLiteral("La Source"), 300},
+                      {2, QStringLiteral("Eau Rouge"), 900}},
+                     7004);
+        QCOMPARE(h.corners().at(h.nextCorner(0)).name, QStringLiteral("La Source"));    // before the first
+        QCOMPARE(h.corners().at(h.nextCorner(300)).name, QStringLiteral("Eau Rouge"));  // at its start: the next one
+        QCOMPARE(h.corners().at(h.nextCorner(1500)).name, QStringLiteral("Les Combes")); // mid-lap, after a jump
+        QCOMPARE(h.corners().at(h.nextCorner(6900)).name, QStringLiteral("La Source"));  // past the last: wraps
+        h.setLastCall(1, QStringLiteral("La Source: brake later"));
+        QCOMPARE(h.lastCall(1), QStringLiteral("La Source: brake later"));
+        QVERIFY(h.lastCall(2).isEmpty());
+        h.clearCalls();
+        QVERIFY(h.lastCall(1).isEmpty());
+    }
+
+    // This lap's trace fills by distance from the line, and starts again at the next lap.
+    void hudTraces()
+    {
+        HudState h;
+        QVERIFY(!h.addFrame(0.5, 200, 1, 0)); // joined mid-lap: waits for the line
+        QVERIFY(h.lapSpeed().isEmpty());
+        QVERIFY(h.addFrame(0.0, 100, 1, 0));
+        QVERIFY(h.addFrame(0.1, 150, 0.5f, 0.25f));
+        QCOMPARE(h.lapSpeed().size(), int(0.1 * HudState::kPoints) + 1);
+        QCOMPARE(h.lapSpeed().last(), 150.0f);
+        QCOMPARE(h.lapThrottle().last(), 50.0f); // percent
+        QCOMPARE(h.lapBrake().last(), 25.0f);
+        QVERIFY(!h.addFrame(0.05, 90, 0, 1)); // backwards (a spin): ignored
+        QCOMPARE(h.lapSpeed().size(), int(0.1 * HudState::kPoints) + 1);
+        QVERIFY(h.addFrame(1.0, 160, 1, 0)); // the end of the lap stays in range
+        QCOMPARE(h.lapSpeed().size(), HudState::kPoints);
+        h.startLap();
+        QVERIFY(h.lapSpeed().isEmpty());
+
+        // No best lap: an empty reference. A best lap: kPoints, first and last samples kept.
+        h.setBest(LapSamples());
+        QVERIFY(h.bestSpeed().isEmpty());
+        LapSamples best(1401);
+        for (int i = 0; i < 1401; ++i) {
+            best.set(LapSamples::Speed, i, float(i));
+            best.set(LapSamples::Brake, i, 0.5f);
+        }
+        h.setBest(best);
+        QCOMPARE(h.bestSpeed().size(), HudState::kPoints);
+        QCOMPARE(h.bestSpeed().first(), 0.0f);
+        QCOMPARE(h.bestSpeed().last(), 1400.0f);
+        QCOMPARE(h.bestBrake().at(10), 50.0f);
+    }
+
+    // Captions: shown for as long as they are spoken (design doc, "Caption states").
+    void hudCaptions()
+    {
+        HudState h;
+        h.speakStarted(5, QStringLiteral("La Source: brake later"));
+        QCOMPARE(h.engineerLine(), QStringLiteral("La Source: brake later"));
+        h.speakDone(4, true, 1000); // another item: no change
+        QCOMPARE(h.engineerLine(), QStringLiteral("La Source: brake later"));
+        h.speakStarted(6, QStringLiteral("Eau Rouge: flat")); // replaced by a newer item
+        h.speakDone(5, true, 1000);
+        QCOMPARE(h.engineerLine(), QStringLiteral("Eau Rouge: flat"));
+        h.speakDone(6, true, 1000); // spoken: gone at once
+        QVERIFY(h.engineerLine().isEmpty());
+        QCOMPARE(h.nextDeadline(), 0);
+
+        // No voice: the line stays for its reading time.
+        const QString line = QStringLiteral("Bus Stop: carry more speed to the apex");
+        h.speakStarted(7, line);
+        h.speakDone(7, false, 1000);
+        QCOMPARE(h.engineerLine(), line);
+        QCOMPARE(h.nextDeadline(), 1000 + HudState::readingMs(line));
+        QVERIFY(!h.tick(1000 + HudState::readingMs(line) - 1));
+        QVERIFY(h.tick(1000 + HudState::readingMs(line)));
+        QVERIFY(h.engineerLine().isEmpty());
+        QCOMPARE(HudState::readingMs(QStringLiteral("Box")), 3000);
+
+        // A question is held until its answer has been spoken.
+        h.questionHeard(QStringLiteral("How are my tyres?"), 10000);
+        QCOMPARE(h.driverLine(), QStringLiteral("How are my tyres?"));
+        h.speakStarted(8, QStringLiteral("Fronts are in the window."));
+        QVERIFY(!h.tick(10000 + HudState::kAnswerWaitMs + 1)); // answering: no timeout
+        QCOMPARE(h.driverLine(), QStringLiteral("How are my tyres?"));
+        h.speakDone(8, true, 30000);
+        QVERIFY(h.driverLine().isEmpty());
+        QVERIFY(h.engineerLine().isEmpty());
+
+        // A question with no answer goes after 15 s.
+        h.questionHeard(QStringLiteral("Where am I losing time?"), 40000);
+        QVERIFY(!h.tick(40000 + HudState::kAnswerWaitMs - 1));
+        QVERIFY(h.tick(40000 + HudState::kAnswerWaitMs));
+        QVERIFY(h.driverLine().isEmpty());
+
+        // Race engineer off: cleared, and nothing new shows.
+        h.speakStarted(9, QStringLiteral("Pouhon: smooth"));
+        h.setEngineerOn(false);
+        QVERIFY(h.engineerLine().isEmpty());
+        h.speakStarted(10, QStringLiteral("Stavelot: brake"));
+        h.questionHeard(QStringLiteral("Fuel?"), 50000);
+        QVERIFY(h.engineerLine().isEmpty());
+        QVERIFY(h.driverLine().isEmpty());
+        h.setEngineerOn(true);
+        h.speakStarted(11, QStringLiteral("Blanchimont: flat"));
+        QCOMPARE(h.engineerLine(), QStringLiteral("Blanchimont: flat"));
+    }
+
     void lapsFromSharedMemoryReachTheDatabaseAndTheCoach()
     {
         if (acIsRunning())
@@ -312,6 +421,7 @@ private slots:
             QSettings ini(paths.settingsFile(), QSettings::IniFormat);
             ini.setValue(QStringLiteral("ac/installPath"), install);
             ini.setValue(QStringLiteral("engineer/on"), true);
+            ini.setValue(QStringLiteral("hud/on"), true);
         }
 
         // The corner the mistake is made in, named from the fixture.
@@ -341,6 +451,15 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(app.live().value(QStringLiteral("car")).toString(), QStringLiteral("Ferrari 488 GT3"), 3000);
         QCOMPARE(app.live().value(QStringLiteral("track")).toString(), QStringLiteral("Spa"));
         QTRY_COMPARE_WITH_TIMEOUT(app.acState(), QStringLiteral("flying"), 8000);
+
+        // The HUD updates with the main window not active (AC has the focus): the next corner
+        // from sections.ini and this lap's trace, filling as the car goes round.
+        app.setWindowActive(false);
+        QTRY_VERIFY_WITH_TIMEOUT(app.hud().value(QStringLiteral("lapSpeed")).toList().size() > 10, 40000);
+        const int filled = int(app.hud().value(QStringLiteral("lapSpeed")).toList().size());
+        QTRY_VERIFY_WITH_TIMEOUT(app.hud().value(QStringLiteral("lapSpeed")).toList().size() > filled, 3000);
+        QVERIFY(!app.hud().value(QStringLiteral("corner")).toString().isEmpty());
+        QVERIFY(app.hud().value(QStringLiteral("hasSession")).toBool());
 
         // Three laps. The CPU this costs (telemetry at 60 Hz, lap recording, coaching, the
         // database, and the simulator itself) is printed for docs/performance.md.
