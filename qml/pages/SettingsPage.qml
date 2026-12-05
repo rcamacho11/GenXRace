@@ -41,6 +41,7 @@ Item {
 
         ScrollView {
             id: scroll
+            objectName: "settingsScroll"
             Layout.fillWidth: true
             Layout.fillHeight: true
             contentWidth: availableWidth
@@ -234,6 +235,92 @@ Item {
                                 options: ["System", "Light", "Dark"]
                                 currentIndex: ["system", "light", "dark"].indexOf(page.s.theme ?? "light")
                                 onActivated: index => App.setSetting("theme", ["system", "light", "dark"][index])
+                            }
+                        }
+                    }
+
+                    Card {
+                        objectName: "hudCard"
+                        Layout.fillWidth: true
+                        title: "HUD"
+                        icon: "picture_in_picture_alt"
+
+                        SettingRow {
+                            Layout.fillWidth: true
+                            title: "Show HUD"
+                            caption: "Stays on top of Assetto Corsa in windowed or borderless mode. Clicks go through to the game."
+
+                            Switch {
+                                objectName: "hudSwitch"
+                                checked: page.s.hudOn ?? false
+                                onToggled: App.setSetting("hudOn", checked)
+                            }
+                        }
+
+                        SettingRow {
+                            Layout.fillWidth: true
+                            enabled: page.s.hudOn ?? false
+                            title: "Layout"
+
+                            Segmented {
+                                objectName: "hudLayoutPicker"
+                                namePrefix: "hudLayout"
+                                options: ["Stacked", "Side by side"]
+                                currentIndex: Math.max(0, ["stacked", "side"].indexOf(page.s.hudLayout ?? "stacked"))
+                                onActivated: index => App.setSetting("hudLayout", ["stacked", "side"][index])
+                            }
+                        }
+
+                        SettingRow {
+                            Layout.fillWidth: true
+                            enabled: page.s.hudOn ?? false
+                            title: "Position"
+
+                            Segmented {
+                                objectName: "hudPositionPicker"
+                                namePrefix: "hudPosition"
+                                options: ["Top left", "Top centre", "Top right", "Bottom centre"]
+                                currentIndex: Math.max(0, ["topLeft", "topCentre", "topRight", "bottomCentre"].indexOf(page.s.hudPosition ?? "topLeft"))
+                                onActivated: index => App.setSetting("hudPosition", ["topLeft", "topCentre", "topRight", "bottomCentre"][index])
+                            }
+                        }
+
+                        SettingRow {
+                            Layout.fillWidth: true
+                            enabled: page.s.hudOn ?? false
+                            title: "Captions"
+                            caption: "What the engineer says while it is spoken, and what it heard you ask"
+
+                            Switch {
+                                objectName: "hudCaptionsSwitch"
+                                checked: page.s.hudCaptions ?? true
+                                onToggled: App.setSetting("hudCaptions", checked)
+                            }
+                        }
+
+                        SettingRow {
+                            Layout.fillWidth: true
+                            enabled: page.s.hudOn ?? false
+                            title: "Telemetry"
+                            caption: "Speed, throttle and brake against your best lap"
+
+                            Switch {
+                                objectName: "hudTelemetrySwitch"
+                                checked: page.s.hudTelemetry ?? true
+                                onToggled: App.setSetting("hudTelemetry", checked)
+                            }
+                        }
+
+                        SettingRow {
+                            Layout.fillWidth: true
+                            enabled: page.s.hudOn ?? false
+                            title: "Next corner"
+                            caption: "The corner ahead and the last call for it"
+
+                            Switch {
+                                objectName: "hudCornerSwitch"
+                                checked: page.s.hudCorner ?? true
+                                onToggled: App.setSetting("hudCorner", checked)
                             }
                         }
                     }
