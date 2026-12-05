@@ -7,6 +7,7 @@ GenXRace runs beside a sim that needs every frame. The rule: no measurable cost 
 | Measure | Budget | How it is checked |
 |---|---|---|
 | AC frame rate | Within 1 fps of running without GenXRace, same car, track and lap | AC's own FPS counter or a frame-time capture, 3 laps each way |
+| AC frame rate, HUD on | Within 1 fps of the HUD off, same car, track and lap | Same, 3 laps with the HUD on and 3 with it off |
 | GenXRace CPU, on track | Under 2% average of total CPU | Windows Performance Monitor, `% Processor Time` for GenXRace.exe over 5 minutes |
 | GenXRace CPU, idle (AC closed) | Under 0.2% | Same counter, 5 minutes |
 | RAM, without voice models loaded | Under 120 MB | Task Manager, private working set |
@@ -22,6 +23,7 @@ Numbers are recorded in the README in commit 12. A budget that is missed is repo
 - **Priority.** The whole process runs at below-normal priority, so AC wins any contention.
 - **Polling.** Shared memory is read at 60 Hz only while AC's status is LIVE; 0.5 Hz otherwise. A tick is a memcpy of a few KB and a `packetId` check.
 - **UI.** Live values reach QML at most 10 times a second in one batched change. Nothing is pushed while the window is minimised or hidden. Charts redraw only when their data changes.
+- **HUD.** Off by default. When on, one batched `hud` change at 10 Hz, traces cut to 300 points a lap, the best lap rebuilt only when it changes, the next corner found by binary search. Its window takes no input and no focus, so AC is never interrupted.
 - **Storage.** SQLite writes once per lap, in WAL mode. Lap samples are packed floats, compressed.
 - **Analysis.** Event driven: corner exit and lap end, not every tick. The speech scheduler tick (100 ms) is a few comparisons.
 - **Voice models.** whisper.cpp loads on the first push-to-talk press, not at start-up. Kokoro loads, and runs one short warm-up phrase, when the race engineer switch turns on (or at start-up with the switch on), so the first call is not slowed by about 4 s of loading; it is freed when the switch goes off. Both run with a capped thread count (2 threads), and only while transcribing or speaking.

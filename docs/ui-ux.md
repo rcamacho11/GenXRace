@@ -28,7 +28,8 @@ The same page holds the "Assets" frame, right of the screens, built by `assets.j
 | LivePage, race engineer off | Empty feed state "Race engineer is off", push-to-talk bar greyed |
 | ReviewPage | Tiles, lap times chart, trace against best lap, track map (Corners or Sectors, each coloured Fastest, Good, Okay or Bad against your best this session, hover for its time, data and what the engineer said; with the layout's `fast_lane.ai` in the install, the AI racing line is drawn thin over the lap in ink, the places the car was off it are marked in critical, and a corner's panel shows a close-up of both lines with how far off the lap was at turn-in, apex and exit), where the time went, engineer debrief. The page scrolls under its header |
 | SessionsPage | Saved sessions with track, car, class chip, best lap, date |
-| SettingsPage | Push-to-talk, microphone, voice, engineer, AC folder, Claude Code |
+| SettingsPage | Push-to-talk, microphone, voice, engineer, appearance, HUD, AC folder, Claude Code |
+| HUD | A see-through window over AC, always dark: Next corner (sections.ini name and its last call), Telemetry (speed, throttle and brake against distance, this lap against your best lap, as on Review), Captions. Stacked or Side by side; Top left, Top centre, Top right or Bottom centre. Clicks go through to the game. Shown only during a session |
 | Bind button dialog | Press any button on any device to make it push-to-talk |
 
 ## Colour meaning
@@ -54,6 +55,7 @@ Navigation rail, status chips, cards, stat tiles, filled / tonal / outlined / te
 - Optional beep on push-to-talk press and release.
 - Push-to-talk works with any button on any device: wheel, button box, controller or keyboard. The binding survives replugging (stored by device GUID).
 - The Engineer feed shows every spoken line with its source (Coach, Engineer, You), so nothing said is lost.
+- HUD captions: a line shows for as long as the voice speaks it, then fades out. With no voice it stays for its reading time (0.4 s a word, at least 3 s). A push-to-talk question stays until its answer has been spoken, or 15 s with no answer. Race engineer off: no captions; telemetry and next corner keep going.
 
 ## Icon
 
